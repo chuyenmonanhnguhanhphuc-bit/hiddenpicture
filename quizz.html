@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Memory Match Game</title>
+  <style>
+    :root{
+      --bg1:#0b1220;
+      --bg2:#172554;
+      --panel:rgba(9,16,36,.94);
+      --text:#f8fafc;
+      --team1:#38bdf8;
+      --team2:#f472b6;
+      --shadow:0 12px 30px rgba(0,0,0,.28);
+      --board-w:min(92vw, 980px);
+      --cols:4;
+      --rows:3;
+    }
+
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:"Segoe UI", Arial, sans-serif;
+      color:var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(56,189,248,.16), transparent 28%),
+        radial-gradient(circle at top right, rgba(244,114,182,.14), transparent 24%),
+        linear-gradient(135deg,var(--bg1),var(--bg2));
+      min-height:100vh;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      padding:20px;
+    }
+
+    .app{
+      width:min(1220px,100%);
+      display:grid;
+      grid-template-columns:320px 1fr;
+      gap:18px;
+    }
+
+    .panel,.game-wrap{
+      background:var(--panel);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:24px;
+      box-shadow:var(--shadow);
+    }
+
+    .panel{padding:22px; display:flex; flex-direction:column; gap:18px;}
+
+    .score-box{display:grid;gap:14px}
+    .team{
+      border-radius:18px;
+      padding:16px 16px;
+      background:rgba(255,255,255,.06);
+      border:2px solid transparent;
+      transition:.2s ease;
+    }
+    .team.active{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.22)}
+    .team.team1.active{border-color:var(--team1)}
+    .team.team2.active{border-color:var(--team2)}
+    .team-head{
+      display:flex;justify-content:space-between;align-items:center;
+      margin-bottom:10px;font-weight:700;font-size:18px;
+    }
+    .team1 .badge{background:var(--team1)}
+    .team2 .badge{background:var(--team2)}
+    .badge{
+      color:#06202d;padding:5px 10px;border-radius:999px;
+      font-size:12px;font-weight:800;
+    }
+    .points{font-size:36px;font-weight:800;letter-spacing:.5px}
+
+    .info{display:grid;gap:10px}
+    .info-item{
+      padding:14px 14px;border-radius:14px;background:rgba(255,255,255,.06);
+      font-size:15px;line-height:1.45;
+    }
+
+    .controls{display:grid;gap:12px}
+    button{
+      border:0;border-radius:14px;padding:14px 14px;font-size:16px;font-weight:700;
+      cursor:pointer;transition:transform .14s ease, opacity .2s ease, box-shadow .2s ease;
+    }
+    button:hover{transform:translateY(-2px)}
+    button:active{transform:translateY(0)}
+    .primary{
+      background:linear-gradient(135deg,#f59e0b,#fb7185);color:#fff;
+      box-shadow:0 10px 18px rgba(245,158,11,.22);
+    }
+    .secondary{background:rgba(255,255,255,.92);color:#0f172a}
+    .sound-toggle.on{outline:3px solid rgba(34,197,94,.28)}
+    .sound-toggle.off{opacity:.82}
+
+    .game-wrap{padding:18px;display:flex;flex-direction:column;gap:14px}
+    .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+    .status{font-size:18px;font-weight:700}
+
+    .winner{
+      padding:14px 16px;border-radius:14px;
+      background:rgba(34,197,94,.18);border:1px solid rgba(34,197,94,.45);
+      font-size:18px;font-weight:800;display:none;
+    }
+    .winner.show{display:block}
+
+    .board-shell{
+      width:100%;display:flex;justify-content:center;align-items:center;
+    }
+
+    .board{
+      width:var(--board-w);
+      aspect-ratio:4 / 3;
+      position:relative;
+      border-radius:22px;
+      overflow:hidden;
+      box-shadow:inset 0 0 0 1px rgba(255,255,255,.1), 0 14px 30px rgba(0,0,0,.25);
+      background-image:url('https://www.turku.fi/sites/default/files/styles/width_704_1_1_fallback/public/image/turku_liikuntapalvelut_juliste_yleinen.jpg?h=f493b1a9&itok=6ubOwm0c');
+      background-size:cover;
+      background-position:center;
+      display:grid;
+      grid-template-columns:repeat(var(--cols),1fr);
+      grid-template-rows:repeat(var(--rows),1fr);
+      gap:0;
+      padding:0;
+    }
+
+    .card{
+      position:relative;
+      perspective:1000px;
+      z-index:1;
+      background:#0f172a;
+      padding:0;
+      border-radius:0;
+      overflow:hidden;
+    }
+
+    .card-inner{
+      position:absolute;inset:0;
+      transform-style:preserve-3d;
+      transition:transform .45s ease, opacity .32s ease;
+      border-radius:0;
+      background:#0f172a;
+    }
+
+    .card.flipped .card-inner,
+    .card.matched .card-inner{transform:rotateY(180deg)}
+
+    .face{
+      position:absolute;inset:0;
+      backface-visibility:hidden;
+      overflow:hidden;
+      display:flex;align-items:center;justify-content:center;
+      border:0;
+    }
+
+    .front{
+      background:linear-gradient(180deg,#0f172a,#1e293b);
+      box-shadow:inset 0 0 0 1px rgba(255,255,255,.04);
+      z-index:2;
+    }
+
+    .front::before{
+      content:"";
+      position:absolute;inset:0;
+      background:
+        linear-gradient(135deg, rgba(255,255,255,.08), transparent 40%),
+        linear-gradient(315deg, rgba(255,255,255,.05), transparent 35%);
+      pointer-events:none;
+    }
+
+    .front .num{
+      font-size: 42px;
+      font-weight: 900;
+      color: #ffffff;
+      background: none;
+      width: auto;
+      height: auto;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .back{
+      transform:rotateY(180deg) translateZ(1px);
+      background:#ffffff;
+      color:#111827;
+      z-index:1;
+    }
+
+    .image-face, .word-face{
+      width:100%;
+      height:100%;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+    }
+
+    .image-face{
+      background:#ffffff;
+      padding:0;
+    }
+
+    .image-face img{
+      width:100%;
+      height:100%;
+      object-fit:contain; background:#fff;
+      display:block;
+      background:#ffffff;
+    }
+
+    .word-face{
+      background:#ffffff;
+      font-size:clamp(20px, 2.3vw, 34px);
+      font-weight:700;
+      letter-spacing:0;
+      text-align:center;
+      padding:10px;
+      width:100%;
+      height:100%;
+      text-transform:none;
+    }
+
+    .card.matched{pointer-events:none}
+    .card.matched .card-inner{opacity:0}
+
+    @media (max-width:980px){
+      .app{grid-template-columns:1fr}
+    }
+
+    @media (max-width:640px){
+      .board{width:100%}
+      .game-wrap,.panel{padding:14px}
+      .front .num{
+      font-size: 42px;
+      font-weight: 900;
+      color: #ffffff;
+      background: none;
+      width: auto;
+      height: auto;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    }
+  .card:nth-child(1) .front{background:#ef4444 !important;}
+.card:nth-child(2) .front{background:#f59e0b !important;}
+.card:nth-child(3) .front{background:#10b981 !important;}
+.card:nth-child(4) .front{background:#3b82f6 !important;}
+.card:nth-child(5) .front{background:#8b5cf6 !important;}
+.card:nth-child(6) .front{background:#ec4899 !important;}
+.card:nth-child(7) .front{background:#22c55e !important;}
+.card:nth-child(8) .front{background:#eab308 !important;}
+.card:nth-child(9) .front{background:#14b8a6 !important;}
+.card:nth-child(10) .front{background:#6366f1 !important;}
+.card:nth-child(11) .front{background:#f97316 !important;}
+.card:nth-child(12) .front{background:#06b6d4 !important;}
+
+</style>
+</head>
+<body>
+  <div class="app">
+    <aside class="panel">
+      <div class="score-box">
+        <div class="team team1 active" id="team1Box">
+          <div class="team-head">
+            <span>Team 1</span>
+            <span class="badge">Turn</span>
+          </div>
+          <div class="points" id="team1Score">0</div>
+        </div>
+
+        <div class="team team2" id="team2Box">
+          <div class="team-head">
+            <span>Team 2</span>
+            <span class="badge">Turn</span>
+          </div>
+          <div class="points" id="team2Score">0</div>
+        </div>
+      </div>
+
+      <div class="info">
+        <div class="info-item"><strong>Current team:</strong> <span id="turnText">Team 1</span></div>
+        <div class="info-item"><strong>Pairs left:</strong> <span id="pairsLeft">6</span></div>
+        <div class="info-item"><strong>Total turns:</strong> <span id="turnCount">0</span></div>
+      </div>
+
+      <div class="controls">
+        <button class="primary" id="restartBtn">Play again / Shuffle</button>
+        <button class="secondary sound-toggle on" id="soundBtn">Sound: On</button>
+      </div>
+    </aside>
+
+    <main class="game-wrap">
+      <div class="topbar">
+        <div class="status" id="statusText">Start by choosing 2 cards.</div>
+      </div>
+
+      <div class="winner" id="winnerBox"></div>
+
+      <div class="board-shell">
+        <div class="board" id="board" aria-label="Memory match board"></div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const pairs = [
+      {
+        id: 'heart',
+        word: 'heart',
+        img: 'https://img.freepik.com/fotos-premium/salud-medica-hospital-enfermedad-cardiaca-pecho-medicina-osea-paciente-medico-examen-pulmon-cuidado_319965-2710.jpg'
+      },
+      {
+        id: 'brain',
+        word: 'brain',
+        img: 'https://www.news-medical.net/images/Article_Images/ImageForArticle_23943_17060887537089878.jpg'
+      },
+      {
+        id: 'electricity',
+        word: 'electricity',
+        img: 'https://lostiposdeenergia.home.blog/wp-content/uploads/2019/04/electrica.jpg'
+      },
+      {
+        id: 'chemistry',
+        word: 'chemistry',
+        img: 'https://www.thoughtco.com/thmb/6MsMmUK27akFhb8i89kj95J5iko=/1500x0/filters:no_upscale():max_bytes(150000):strip_icc()/GettyImages-545286316-433dd345105e4c6ebe4cdd8d2317fdaa.jpg'
+      },
+      {
+        id: 'bike',
+        word: 'bike',
+        img: 'https://bizweb.dktcdn.net/thumb/1024x1024/100/412/747/products/xe-dap-dua-life-light-7.jpg?v=1697872715607'
+      },
+      {
+        id: 'message',
+        word: 'message',
+        img: 'https://cdsassets.apple.com/live/7WUAS350/images/ios/ios-18-iphone15-pro-messages-rcs-message.png'
+      }
+    ];
+
+    const board = document.getElementById('board');
+    const statusText = document.getElementById('statusText');
+    const winnerBox = document.getElementById('winnerBox');
+    const team1ScoreEl = document.getElementById('team1Score');
+    const team2ScoreEl = document.getElementById('team2Score');
+    const team1Box = document.getElementById('team1Box');
+    const team2Box = document.getElementById('team2Box');
+    const turnText = document.getElementById('turnText');
+    const pairsLeftEl = document.getElementById('pairsLeft');
+    const turnCountEl = document.getElementById('turnCount');
+    const restartBtn = document.getElementById('restartBtn');
+    const soundBtn = document.getElementById('soundBtn');
+
+    let firstCard = null;
+    let secondCard = null;
+    let lockBoard = false;
+    let currentTeam = 1;
+    let team1Score = 0;
+    let team2Score = 0;
+    let matchedPairs = 0;
+    let turns = 0;
+    let soundOn = true;
+    let audioCtx = null;
+
+    function buildDeck(){
+      const deck = [];
+      pairs.forEach(pair => {
+        deck.push({pairId: pair.id, type: 'image', img: pair.img, word: pair.word});
+        deck.push({pairId: pair.id, type: 'word', img: pair.img, word: pair.word});
+      });
+      return shuffle(deck);
+    }
+
+    function shuffle(arr){
+      const a = [...arr];
+      for(let i = a.length - 1; i > 0; i--){
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function ensureAudio(){
+      if(!audioCtx){
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if(Ctx) audioCtx = new Ctx();
+      }
+      if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(type){
+      if(!soundOn) return;
+      ensureAudio();
+      if(!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const master = audioCtx.createGain();
+      master.connect(audioCtx.destination);
+      master.gain.setValueAtTime(0.0001, now);
+
+      if(type === 'flip'){
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        osc.connect(gain).connect(master);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      }
+
+      if(type === 'match'){
+        [523.25, 659.25, 783.99].forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.08);
+          gain.gain.setValueAtTime(0.0001, now + i * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.16, now + i * 0.08 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.08 + 0.22);
+          osc.connect(gain).connect(master);
+          osc.start(now + i * 0.08);
+          osc.stop(now + i * 0.08 + 0.24);
+        });
+      }
+
+      if(type === 'miss'){
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(330, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.22);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.09, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+        osc.connect(gain).connect(master);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      }
+    }
+
+    function updateUI(){
+      team1ScoreEl.textContent = team1Score;
+      team2ScoreEl.textContent = team2Score;
+      pairsLeftEl.textContent = 6 - matchedPairs;
+      turnText.textContent = `Team ${currentTeam}`;
+      turnCountEl.textContent = turns;
+      team1Box.classList.toggle('active', currentTeam === 1);
+      team2Box.classList.toggle('active', currentTeam === 2);
+    }
+
+    function nextTeam(){
+      currentTeam = currentTeam === 1 ? 2 : 1;
+      updateUI();
+    }
+
+    function createCard(item, index){
+      const card = document.createElement('button');
+      card.className = 'card';
+      card.type = 'button';
+      card.dataset.pairId = item.pairId;
+      card.dataset.type = item.type;
+      card.setAttribute('aria-label', `Card ${index + 1}`);
+
+      const content = item.type === 'image'
+        ? `<div class="image-face"><img src="${item.img}" alt="${item.word}"></div>`
+        : `<div class="word-face">${item.word}</div>`;
+
+      card.innerHTML = `
+        <div class="card-inner">
+          <div class="face front">
+            <div class="num">${index + 1}</div>
+          </div>
+          <div class="face back">
+            ${content}
+          </div>
+        </div>
+      `;
+      card.addEventListener('click', () => handleCardClick(card));
+      return card;
+    }
+
+    function handleCardClick(card){
+      if(lockBoard) return;
+      if(card === firstCard) return;
+      if(card.classList.contains('matched')) return;
+      if(card.classList.contains('flipped')) return;
+
+      playTone('flip');
+      card.classList.add('flipped');
+
+      if(!firstCard){
+        firstCard = card;
+        statusText.textContent = `Team ${currentTeam} picked the first card.`;
+        return;
+      }
+
+      secondCard = card;
+      lockBoard = true;
+      turns += 1;
+      updateUI();
+      checkMatch();
+    }
+
+    function checkMatch(){
+      const samePair = firstCard.dataset.pairId === secondCard.dataset.pairId;
+      const differentType = firstCard.dataset.type !== secondCard.dataset.type;
+      const isMatch = samePair && differentType;
+
+      if(isMatch){
+        playTone('match');
+        statusText.textContent = 'Correct match! The two cards are disappearing.';
+        setTimeout(() => {
+          firstCard.classList.add('matched');
+          secondCard.classList.add('matched');
+          matchedPairs += 1;
+
+          if(currentTeam === 1) team1Score += 1;
+          else team2Score += 1;
+
+          updateUI();
+
+          setTimeout(() => {
+            firstCard.style.visibility = 'hidden';
+            secondCard.style.visibility = 'hidden';
+
+            if(matchedPairs === 6){
+              endGame();
+            }else{
+              resetTurnState();
+              nextTeam();
+              statusText.textContent = `Team ${currentTeam}, choose 2 cards.`;
+            }
+          }, 250);
+        }, 320);
+      }else{
+        playTone('miss');
+        statusText.textContent = `Not a match. Team ${currentTeam}'s turn is over.`;
+        setTimeout(() => {
+          firstCard.classList.remove('flipped');
+          secondCard.classList.remove('flipped');
+          resetTurnState();
+          nextTeam();
+          statusText.textContent = `Team ${currentTeam}, choose 2 cards.`;
+        }, 950);
+      }
+    }
+
+    function resetTurnState(){
+      firstCard = null;
+      secondCard = null;
+      lockBoard = false;
+    }
+
+    function endGame(){
+      resetTurnState();
+      let message = '';
+      if(team1Score > team2Score){
+        message = `Game over! Team 1 wins ${team1Score} - ${team2Score}.`;
+      }else if(team2Score > team1Score){
+        message = `Game over! Team 2 wins ${team2Score} - ${team1Score}.`;
+      }else{
+        message = `Game over! It is a tie: ${team1Score} - ${team2Score}.`;
+      }
+      winnerBox.textContent = message;
+      winnerBox.classList.add('show');
+      statusText.textContent = 'All pairs have been opened.';
+    }
+
+    function buildGame(){
+      const deck = buildDeck();
+      board.innerHTML = '';
+      deck.forEach((item, index) => board.appendChild(createCard(item, index)));
+    }
+
+    function resetGame(){
+      firstCard = null;
+      secondCard = null;
+      lockBoard = false;
+      currentTeam = 1;
+      team1Score = 0;
+      team2Score = 0;
+      matchedPairs = 0;
+      turns = 0;
+      winnerBox.classList.remove('show');
+      winnerBox.textContent = '';
+      statusText.textContent = 'Start by choosing 2 cards.';
+      updateUI();
+      buildGame();
+    }
+
+    soundBtn.addEventListener('click', () => {
+      soundOn = !soundOn;
+      soundBtn.textContent = `Sound: ${soundOn ? 'On' : 'Off'}`;
+      soundBtn.classList.toggle('on', soundOn);
+      soundBtn.classList.toggle('off', !soundOn);
+      if(soundOn) playTone('flip');
+    });
+
+    restartBtn.addEventListener('click', resetGame);
+
+    resetGame();
+  </script>
+</body>
+</html>
